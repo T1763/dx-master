@@ -23,7 +23,10 @@ def rows_of(ws):
 
 wb = openpyxl.load_workbook(SRC, data_only=True)
 import os; os.makedirs(OUT, exist_ok=True)
-md = ["# 学習スケジュール(Excel の見本)", "", NOTICE, "",
+REC = ("> **推奨**: 原本の XLSX ファイルは、**Google スプレッドシートで開いて読むことを推奨します**。"
+       "GitHub の画面では XLSX の中身が見えないため、ファイルをダウンロードして Google ドライブに置き、"
+       "「Google スプレッドシートで開く」を選んでください(数式・書式・シート間の連動も確認できます)。")
+md = ["# 学習スケジュール(Excel の見本)", "", NOTICE, "", REC, "",
       "- 書き出し日: " + datetime.date.today().isoformat(), "- 対象シート: " + "、".join(SHEETS), ""]
 for name in SHEETS:
     rows = rows_of(wb[name])
