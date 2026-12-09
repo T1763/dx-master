@@ -7,7 +7,7 @@ OUT = "学習スケジュール_見本"
 SHEETS = ["進捗サマリ", "UiPath_タスク", "学習ログ"]
 NOTICE = ("> **これは Excel の見本です。** 原本は `管理用/学習進捗/学習スケジュール.xlsx` で、"
           "数式・書式・入力規則・他シートとの連動は原本にだけあります。"
-          "このフォルダーのファイルは、原本から値だけを書き出した閲覧用の見本で、直接編集しません。")
+          "このフォルダーのファイル(ファイル名が「見本_」で始まる CSV を含む)は、原本から値だけを書き出した閲覧用の見本で、直接編集しません。CSV は表として見やすいよう、見出し行とデータだけにしてあり、各シートのタイトルや注記はこの README に載せています。")
 
 def cell(v):
     if v is None: return ""
@@ -34,12 +34,15 @@ for name in SHEETS:
         act = round(sum(float(r[9]) for r in body if r[9]), 2)
         tgt = sum(float(r[5]) for r in body if r[5]); dgt = sum(float(r[5]) for r in body if r[5] and r[6] == "完了")
         rows[2][0] = f"タスク {len(body)}件 / 完了 {done}件 / 進行中 {doing}件 / 進捗率 {done/len(body):.1%} / 目安 {tgt:g}h / 完了分の目安 {dgt:g}h / 実績 {act:g}h"
+    # 表の見出し行(3セル以上埋まった最初の行)から下だけをCSVにする。タイトル・注記行は表から外し、READMEに載せる
+    h = next(i for i, r in enumerate(rows) if sum(bool(x) for x in r) >= 3)
+    notes = [r[0] for r in rows[:h] if r[0]] + [r[0] for r in rows[h + 1:] if r[0] and not any(r[1:])]
+    table = [r for r in rows[h:] if any(r[1:]) or r is rows[h]]
     with open(f"{OUT}/見本_{name}.csv", "w", encoding="utf-8", newline="") as f:
-        w = len(rows[0])
-        csv.writer(f).writerows([["【Excelの見本】原本は 管理用/学習進捗/学習スケジュール.xlsx。値だけの閲覧用で、直接編集しない"] + [""] * (w - 1)] + rows)
+        csv.writer(f).writerows(table)
     if name == "進捗サマリ":
-        md += ["## 進捗サマリ", "", rows[1][0], ""]
-        hd = rows[2]; pct = [i for i, x in enumerate(hd) if x in ("進捗率", "実績/計画")]
+        md += ["## 進捗サマリ", ""] + [n for n in notes[:2]] + [""]
+        hd = table[0]; pct = [i for i, x in enumerate(hd) if x in ("進捗率", "実績/計画")]
         def fm(r):
             r = list(r)
             for i in pct:
@@ -47,7 +50,9 @@ for name in SHEETS:
                 except ValueError: pass
             return "| " + " | ".join(x.replace("|", "/") for x in r) + " |"
         md += ["| " + " | ".join(hd) + " |", "|" + "---|" * len(hd)]
-        md += [fm(r) for r in rows[3:] if r[1]]
-        md += ["", "注: " + rows[-1][0].lstrip("※ "), ""]
+        md += [fm(r) for r in table[1:] if r[1]]
+        md += ["", "注: " + notes[-1].lstrip("※ "), ""]
+    else:
+        md += [f"## {name}(CSV のみ)", ""] + notes + [""]
 md += ["## CSV(シートごと)", ""] + [f"- [{n}](見本_{n}.csv)" for n in SHEETS]
 open(f"{OUT}/README.md", "w", encoding="utf-8").write("\n".join(md) + "\n")
