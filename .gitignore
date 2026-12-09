@@ -1,0 +1,6 @@
+desktop.ini
+.tmp.*
+*.gdoc
+*.pdf
+.DS_Store
+Thumbs.db
