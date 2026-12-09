@@ -1,0 +1,53 @@
+"""学習スケジュール.xlsx の主要シートを CSV / Markdown に書き出す(GitHub閲覧用の見本)。
+使い方: python3 tools/export_schedule.py
+数式セルは計算結果(キャッシュ値)だけが出力される。原本はExcel。"""
+import csv, datetime, openpyxl
+SRC = "管理用/学習進捗/学習スケジュール.xlsx"
+OUT = "学習スケジュール_見本"
+SHEETS = ["進捗サマリ", "UiPath_タスク", "学習ログ"]
+NOTICE = ("> **これは Excel の見本です。** 原本は `管理用/学習進捗/学習スケジュール.xlsx` で、"
+          "数式・書式・入力規則・他シートとの連動は原本にだけあります。"
+          "このフォルダーのファイルは、原本から値だけを書き出した閲覧用の見本で、直接編集しません。")
+
+def cell(v):
+    if v is None: return ""
+    if isinstance(v, datetime.datetime): return v.strftime("%Y-%m-%d")
+    if isinstance(v, float): return str(round(v, 2)).rstrip("0").rstrip(".") if v != int(v) else str(int(v))
+    return str(v).replace("\r", "").replace("\n", " ").strip()
+
+def rows_of(ws):
+    rows = [[cell(c) for c in r] for r in ws.iter_rows(values_only=True)]
+    rows = [r for r in rows if any(r)]
+    w = max((max((i for i, x in enumerate(r) if x), default=-1) for r in rows), default=-1) + 1
+    return [r[:w] + [""] * (w - len(r)) for r in rows]
+
+wb = openpyxl.load_workbook(SRC, data_only=True)
+import os; os.makedirs(OUT, exist_ok=True)
+md = ["# 学習スケジュール(Excel の見本)", "", NOTICE, "",
+      "- 書き出し日: " + datetime.date.today().isoformat(), "- 対象シート: " + "、".join(SHEETS), ""]
+for name in SHEETS:
+    rows = rows_of(wb[name])
+    if name.endswith("_タスク"):
+        h = next(i for i, r in enumerate(rows) if r[0] == "No.")
+        body = [r for r in rows[h + 1:] if r[0].isdigit()]
+        done = sum(r[6] == "完了" for r in body); doing = sum(r[6] == "進行中" for r in body)
+        act = round(sum(float(r[9]) for r in body if r[9]), 2)
+        tgt = sum(float(r[5]) for r in body if r[5]); dgt = sum(float(r[5]) for r in body if r[5] and r[6] == "完了")
+        rows[2][0] = f"タスク {len(body)}件 / 完了 {done}件 / 進行中 {doing}件 / 進捗率 {done/len(body):.1%} / 目安 {tgt:g}h / 完了分の目安 {dgt:g}h / 実績 {act:g}h"
+    with open(f"{OUT}/見本_{name}.csv", "w", encoding="utf-8", newline="") as f:
+        w = len(rows[0])
+        csv.writer(f).writerows([["【Excelの見本】原本は 管理用/学習進捗/学習スケジュール.xlsx。値だけの閲覧用で、直接編集しない"] + [""] * (w - 1)] + rows)
+    if name == "進捗サマリ":
+        md += ["## 進捗サマリ", "", rows[1][0], ""]
+        hd = rows[2]; pct = [i for i, x in enumerate(hd) if x in ("進捗率", "実績/計画")]
+        def fm(r):
+            r = list(r)
+            for i in pct:
+                try: r[i] = f"{float(r[i]):.0%}"
+                except ValueError: pass
+            return "| " + " | ".join(x.replace("|", "/") for x in r) + " |"
+        md += ["| " + " | ".join(hd) + " |", "|" + "---|" * len(hd)]
+        md += [fm(r) for r in rows[3:] if r[1]]
+        md += ["", "注: " + rows[-1][0].lstrip("※ "), ""]
+md += ["## CSV(シートごと)", ""] + [f"- [{n}](見本_{n}.csv)" for n in SHEETS]
+open(f"{OUT}/README.md", "w", encoding="utf-8").write("\n".join(md) + "\n")
