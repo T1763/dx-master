@@ -1,12 +1,15 @@
 """学習スケジュール.xlsx の主要シートを CSV / Markdown に書き出す(GitHub閲覧用の見本)。
 使い方: python3 tools/export_schedule.py
-数式セルは計算結果(キャッシュ値)だけが出力される。原本はExcel。"""
+数式セルは計算結果(キャッシュ値)が出力される。原本はExcel。
+ただし進捗サマリの件数・進捗率・目安合計・実績は、キャッシュ値が古いことがあるので、
+各タスクシートと学習ログから数え直す。"""
 import csv, datetime, openpyxl
 SRC = "管理用/学習進捗/学習スケジュール.xlsx"
 OUT = "学習スケジュール_見本"
 SHEETS = ["進捗サマリ", "UiPath_タスク", "学習ログ"]
 NOTICE = ("> **これは Excel の見本です。** 原本は `管理用/学習進捗/学習スケジュール.xlsx` で、"
           "数式・書式・入力規則・他シートとの連動は原本にだけあります。"
+          "進捗サマリの件数・実績などは、各タスクシートと学習ログから数え直した値です。"
           "このフォルダーのファイル(ファイル名が「見本_」で始まる CSV を含む)は、原本から値だけを書き出した閲覧用の見本で、直接編集しません。CSV は表として見やすいよう、見出し行とデータだけにしてあり、各シートのタイトルや注記はこの README に載せています。")
 
 def cell(v):
@@ -22,6 +25,43 @@ def rows_of(ws):
     return [r[:w] + [""] * (w - len(r)) for r in rows]
 
 wb = openpyxl.load_workbook(SRC, data_only=True)
+
+def task_rows(name):
+    return [r for r in rows_of(wb[name]) if r[0].isdigit()]
+
+def recount(table):
+    """進捗サマリの表を、タスクシートと学習ログの値で数え直す。"""
+    hd = table[0]
+    def col(start): return next(i for i, x in enumerate(hd) if x.startswith(start))
+    n_, d_, p_, plan_ = col("タスク数"), col("完了数"), col("進捗率"), col("計画時間")
+    tgt_, rest_, act_, ratio_ = col("タスク目安"), col("復習"), col("実績時間"), col("実績/計画")
+    log = rows_of(wb["学習ログ"])
+    h = next(i for i, r in enumerate(log) if "日付" in r[0])
+    hours = {}
+    for r in log[h + 1:]:
+        if r[2]:
+            hours[r[1]] = hours.get(r[1], 0) + float(r[2])
+    skills = [r for r in table[1:] if r[0] + "_タスク" in wb.sheetnames]
+    unknown = set(hours) - {r[0] for r in skills}
+    if unknown:
+        raise SystemExit("学習ログに、進捗サマリにない分野があります: " + "、".join(sorted(unknown)))
+    total = [0, 0, 0.0, 0.0, 0.0]
+    for r in skills:
+        body = task_rows(r[0] + "_タスク")
+        n, done = len(body), sum(x[6] == "完了" for x in body)
+        tgt = sum(float(x[5]) for x in body if x[5])
+        act, plan = hours.get(r[0], 0), float(r[plan_])
+        r[n_], r[d_], r[p_] = str(n), str(done), cell(done / n)
+        r[tgt_], r[rest_], r[act_] = cell(tgt), cell(plan - tgt), cell(act)
+        r[ratio_] = cell(act / plan)
+        total = [a + b for a, b in zip(total, [n, done, tgt, act, plan])]
+    n, done, tgt, act, plan = total
+    for r in table[1:]:
+        if r[0] == "合計":
+            r[n_], r[d_], r[p_] = str(n), str(done), cell(done / n)
+            r[tgt_], r[rest_], r[act_] = cell(tgt), cell(plan - tgt), cell(act)
+            r[ratio_] = cell(act / plan)
+
 import os; os.makedirs(OUT, exist_ok=True)
 REC = ("> **推奨**: 原本の XLSX ファイルは、**Google スプレッドシートで開いて読むことを推奨します**。"
        "GitHub の画面では XLSX の中身が見えないため、ファイルをダウンロードして Google ドライブに置き、"
@@ -41,6 +81,8 @@ for name in SHEETS:
     h = next(i for i, r in enumerate(rows) if sum(bool(x) for x in r) >= 3)
     notes = [r[0] for r in rows[:h] if r[0]] + [r[0] for r in rows[h + 1:] if r[0] and not any(r[1:])]
     table = [r for r in rows[h:] if any(r[1:]) or r is rows[h]]
+    if name == "進捗サマリ":
+        recount(table)
     with open(f"{OUT}/見本_{name}.csv", "w", encoding="utf-8", newline="") as f:
         csv.writer(f).writerows(table)
     if name == "進捗サマリ":
