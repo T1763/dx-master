@@ -2,5 +2,6 @@ desktop.ini
 .tmp.*
 *.gdoc
 *.pdf
+!学習進捗/*/学習進捗レポート*.pdf
 .DS_Store
 Thumbs.db
